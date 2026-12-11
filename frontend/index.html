@@ -203,9 +203,16 @@
 
     <div id="control-panel" class="bg-white rounded-2xl shadow-xl border border-slate-200 p-6 sm:p-8 no-print">
         <form id="url-form" class="flex flex-col sm:flex-row gap-3">
-            <input type="url" id="url-input" required
-                   placeholder="https://example.com"
-                   class="flex-grow px-4 py-3 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+            <div class="flex flex-grow min-w-0 items-center rounded-xl border border-slate-300 focus-within:ring-2 focus-within:ring-blue-500">
+                <span id="https-prefix" class="pl-4 text-slate-500" aria-hidden="true">https://</span>
+                <input type="text" inputmode="url" id="url-input" required aria-label="Адрес сайта"
+                       autocomplete="url" autocapitalize="none" spellcheck="false" placeholder="example.com"
+                       class="flex-grow min-w-0 bg-transparent px-2 py-3 rounded-xl outline-none">
+            </div>
+            <label class="inline-flex min-h-11 items-center gap-2 text-sm text-slate-700">
+                <input type="checkbox" id="auto-https" checked>
+                Добавлять HTTPS
+            </label>
             <button type="submit" id="analyze-button"
                     class="text-white font-semibold py-3 px-8 rounded-xl shadow-md disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 min-w-[160px]">
                 Анализировать
@@ -286,11 +293,23 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const form = document.getElementById('url-form');
     const urlInput = document.getElementById('url-input');
+    const autoHttps = document.getElementById('auto-https');
+    const httpsPrefix = document.getElementById('https-prefix');
     const analyzeButton = document.getElementById('analyze-button');
     const spinner = document.getElementById('loading-spinner');
     const resultsContainer = document.getElementById('results-container');
     const actionBar = document.getElementById('action-bar');
 
+    const schemePattern = /^[a-z][a-z\d+.-]*:\/\//i;
+
+    function syncHttpsPrefix() {
+        httpsPrefix.hidden = !autoHttps.checked || schemePattern.test(urlInput.value.trim());
+        urlInput.setCustomValidity('');
+    }
+
+    urlInput.addEventListener('input', syncHttpsPrefix);
+    autoHttps.addEventListener('change', syncHttpsPrefix);
+    syncHttpsPrefix();
     form.addEventListener('submit', onAnalyze);
     document.getElementById('download-pdf-button').addEventListener('click', downloadPdf);
     resultsContainer.addEventListener('click', onTechFileDownload);
@@ -298,8 +317,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
     async function onAnalyze(event) {
         event.preventDefault();
-        let url = urlInput.value.trim();
-        if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+        const input = urlInput.value.trim();
+        const url = input && autoHttps.checked && !schemePattern.test(input) ? 'https://' + input : input;
+        try {
+            if (!/^https?:\/\//i.test(url) || /\s/.test(url)) throw new Error('Invalid URL');
+            new URL(url);
+        } catch {
+            urlInput.setCustomValidity(autoHttps.checked
+                ? 'Введите домен или полный адрес сайта с https:// или http://.'
+                : 'Введите полный адрес сайта с https:// или http://.');
+            urlInput.reportValidity();
+            return;
+        }
 
         resultsContainer.innerHTML = '';
         actionBar.classList.add('hidden');
