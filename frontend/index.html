@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SEO-Анализатор — Dashboard</title>
-    <meta name="description" content="Инструмент SEO-аудита с обходом CORS, PDF-отчётом и отправкой на email.">
+    <meta name="description" content="Инструмент SEO-аудита с обходом CORS, скачиванием PDF-отчёта.">
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -184,7 +184,6 @@
             border: 1px solid #e2e8f0;
         }
 
-        #email-modal:not(.hidden) { display: flex; }
     </style>
 </head>
 <body class="bg-slate-100 min-h-screen py-6 px-4">
@@ -197,24 +196,24 @@
         </div>
         <h1 class="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">SEO-Анализатор</h1>
         <p class="text-slate-600 mt-2 max-w-2xl mx-auto text-sm sm:text-base">
-            Технический SEO-аудит через Python-бэкенд (FastAPI). Отчёт, PDF и отправка на email.
+            Технический SEO-аудит через Python-бэкенд (FastAPI). Отчёт можно скачать в PDF.
         </p>
     </header>
 
     <div id="control-panel" class="bg-white rounded-2xl shadow-xl border border-slate-200 p-6 sm:p-8 no-print">
-        <form id="url-form" class="flex flex-col sm:flex-row gap-3">
+        <form id="url-form" class="grid gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,1fr)_auto]">
             <div class="flex flex-grow min-w-0 items-center rounded-xl border border-slate-300 focus-within:ring-2 focus-within:ring-blue-500">
                 <span id="https-prefix" class="pl-4 text-slate-500" aria-hidden="true">https://</span>
                 <input type="text" inputmode="url" id="url-input" required aria-label="Адрес сайта"
                        autocomplete="url" autocapitalize="none" spellcheck="false" placeholder="example.com"
                        class="flex-grow min-w-0 bg-transparent px-2 py-3 rounded-xl outline-none">
             </div>
-            <label class="inline-flex min-h-11 items-center gap-2 text-sm text-slate-700">
+            <label class="inline-flex w-fit items-center gap-2 text-xs italic text-slate-700 cursor-pointer sm:col-start-1 sm:row-start-2">
                 <input type="checkbox" id="auto-https" checked>
-                Добавлять HTTPS
+                Добавлять https://
             </label>
             <button type="submit" id="analyze-button"
-                    class="text-white font-semibold py-3 px-8 rounded-xl shadow-md disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 min-w-[160px]">
+                    class="text-white font-semibold py-3 px-8 rounded-xl shadow-md disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 min-w-[160px] sm:col-start-2 sm:row-start-1">
                 Анализировать
                 <div id="loading-spinner" class="loading-spinner hidden border-2 border-white/30 border-t-white rounded-full w-5 h-5"></div>
             </button>
@@ -236,61 +235,20 @@
                     Скачать sitemap.xml
                 </label>
             </div>
-            <button type="button" id="open-email-modal"
-                    class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 px-6 rounded-xl shadow transition-colors">
-                Отправить на Email
-            </button>
         </div>
     </div>
 
     <main id="results-container" class="mt-8 space-y-6"></main>
 </div>
 
-<!-- Модальное окно EmailJS -->
-<div id="email-modal" class="hidden fixed inset-0 z-50 items-center justify-center p-4 bg-slate-900/60 no-print" aria-hidden="true">
-    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 border border-slate-200" role="dialog" aria-labelledby="email-modal-title">
-        <h2 id="email-modal-title" class="text-xl font-bold text-slate-900 mb-1">Отправка отчёта</h2>
-        <p class="text-sm text-slate-600 mb-4">Укажите email получателя. Нужны настроенные ключи EmailJS (см. комментарий в коде).</p>
-        <form id="email-form" class="space-y-4">
-            <div>
-                <label for="recipient-email" class="block text-sm font-medium text-slate-700 mb-1">Email</label>
-                <input type="email" id="recipient-email" required
-                       class="w-full px-4 py-2.5 rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none"
-                       placeholder="client@example.com">
-            </div>
-            <p id="email-status" class="text-sm hidden"></p>
-            <div class="flex gap-3 justify-end">
-                <button type="button" id="close-email-modal" class="px-4 py-2 rounded-lg text-slate-600 hover:bg-slate-100">Отмена</button>
-                <button type="submit" id="send-email-button"
-                        class="px-5 py-2 rounded-lg bg-indigo-600 text-white font-semibold hover:bg-indigo-700 disabled:opacity-50">
-                    Отправить
-                </button>
-            </div>
-        </form>
-    </div>
-</div>
-
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
 <script>
-/**
- * SEO Analyzer — фронтенд для FastAPI-бэкенда.
- * EmailJS: замените константы на свои из https://www.emailjs.com/
- */
-const EMAILJS_PUBLIC_KEY = 'YOUR_PUBLIC_KEY';
-const EMAILJS_SERVICE_ID = 'YOUR_SERVICE_ID';
-const EMAILJS_TEMPLATE_ID = 'YOUR_TEMPLATE_ID';
-
 const API_BASE_URL = '';
 
-/** Последний аудит (ответ API) — для PDF и email */
+/** Последний аудит (ответ API) — для PDF */
 let lastAudit = null;
 
 document.addEventListener('DOMContentLoaded', () => {
-    if (typeof emailjs !== 'undefined' && EMAILJS_PUBLIC_KEY !== 'YOUR_PUBLIC_KEY') {
-        emailjs.init(EMAILJS_PUBLIC_KEY);
-    }
-
     const form = document.getElementById('url-form');
     const urlInput = document.getElementById('url-input');
     const autoHttps = document.getElementById('auto-https');
@@ -313,7 +271,6 @@ document.addEventListener('DOMContentLoaded', () => {
     form.addEventListener('submit', onAnalyze);
     document.getElementById('download-pdf-button').addEventListener('click', downloadPdf);
     resultsContainer.addEventListener('click', onTechFileDownload);
-    setupEmailModal();
 
     async function onAnalyze(event) {
         event.preventDefault();
@@ -708,131 +665,6 @@ document.addEventListener('DOMContentLoaded', () => {
         html2pdf().set(opt).from(element).save().finally(() => {
             document.body.classList.remove('pdf-exporting');
             if (button) button.disabled = false;
-        });
-    }
-
-    function collectIssues(audit) {
-        const recs = audit.recommendations || [];
-        return recs.filter((r) => r.status === 'error' || r.status === 'warning');
-    }
-
-    function buildEmailSummaryText(audit) {
-        const label = audit.score_label || scoreColor(audit.seo_score).label;
-        const issues = collectIssues(audit);
-        const lines = [
-            `SEO-аудит: ${audit.page_url}`,
-            `SEO Score: ${audit.seo_score}/100 (${label})`,
-            `Дата: ${audit.analyzed_at}`,
-            '',
-            issues.length ? 'Основные замечания:' : 'Критичных замечаний не найдено.',
-            ...issues.slice(0, 12).map((r) => `- [${r.status === 'error' ? '!' : '~'}] ${r.title}: ${r.value}`)
-        ];
-        return lines.join('\n');
-    }
-
-    function buildEmailHtml(audit) {
-        const score = audit.seo_score;
-        const colors = scoreColor(score);
-        const label = audit.score_label || colors.label;
-        const statusColor = score >= 80 ? '#22c55e' : score >= 50 ? '#eab308' : '#ef4444';
-        const issues = collectIssues(audit);
-        const issueRows = issues.slice(0, 10).map((r) => {
-            const icon = r.status === 'error' ? '🔴' : '🟡';
-            return `<li style="margin-bottom:8px;">${icon} <strong>${escapeHtml(r.title)}</strong> — ${escapeHtml(r.value)}</li>`;
-        }).join('');
-
-        return `
-<div style="font-family:Arial,sans-serif;max-width:560px;">
-  <h1 style="margin:0 0 8px;font-size:20px;color:#0f172a;">SEO Audit — краткое резюме</h1>
-  <p style="color:#64748b;font-size:14px;margin:0 0 12px;">${escapeHtml(audit.page_url)}</p>
-  <p style="font-size:28px;font-weight:bold;color:${statusColor};margin:0 0 4px;">${score}/100</p>
-  <p style="color:#475569;font-size:14px;margin:0 0 16px;">${escapeHtml(label)} · ${escapeHtml(audit.analyzed_at)}</p>
-  ${issues.length ? `<ul style="padding-left:18px;font-size:14px;color:#334155;">${issueRows}</ul>` : '<p style="font-size:14px;color:#22c55e;">Серьёзных проблем не обнаружено.</p>'}
-</div>`;
-    }
-
-    function isValidEmail(email) {
-        return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-    }
-
-    function setupEmailModal() {
-        const modal = document.getElementById('email-modal');
-        const openBtn = document.getElementById('open-email-modal');
-        const closeBtn = document.getElementById('close-email-modal');
-        const emailForm = document.getElementById('email-form');
-        const statusEl = document.getElementById('email-status');
-        const sendBtn = document.getElementById('send-email-button');
-
-        openBtn.addEventListener('click', () => {
-            if (!lastAudit) return;
-            modal.classList.remove('hidden');
-            modal.setAttribute('aria-hidden', 'false');
-        });
-
-        const close = () => {
-            modal.classList.add('hidden');
-            modal.setAttribute('aria-hidden', 'true');
-            statusEl.classList.add('hidden');
-        };
-        closeBtn.addEventListener('click', close);
-        modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
-
-        emailForm.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            if (!lastAudit) return;
-
-            const toEmail = document.getElementById('recipient-email').value.trim();
-            statusEl.classList.remove('hidden');
-
-            if (!toEmail) {
-                statusEl.className = 'text-sm text-red-600';
-                statusEl.textContent = 'Укажите email получателя.';
-                return;
-            }
-            if (!isValidEmail(toEmail)) {
-                statusEl.className = 'text-sm text-red-600';
-                statusEl.textContent = 'Некорректный формат email.';
-                return;
-            }
-
-            if (EMAILJS_PUBLIC_KEY === 'YOUR_PUBLIC_KEY' || typeof emailjs === 'undefined') {
-                statusEl.textContent = 'Настройте EMAILJS_PUBLIC_KEY, SERVICE_ID и TEMPLATE_ID в index.html';
-                statusEl.className = 'text-sm text-red-600';
-                return;
-            }
-
-            sendBtn.disabled = true;
-            statusEl.className = 'text-sm text-slate-600';
-            statusEl.textContent = 'Отправка…';
-
-            const summaryText = buildEmailSummaryText(lastAudit);
-            const summaryHtml = buildEmailHtml(lastAudit);
-            const issueCount = collectIssues(lastAudit).length;
-            const templateParams = {
-                to_email: toEmail,
-                user_email: toEmail,
-                reply_to: toEmail,
-                site_url: lastAudit.page_url,
-                seo_score: String(lastAudit.seo_score),
-                score_label: lastAudit.score_label || scoreColor(lastAudit.seo_score).label,
-                issues_count: String(issueCount),
-                report_summary: summaryText,
-                report_summary_html: summaryHtml,
-                message: summaryText
-            };
-
-            try {
-                await emailjs.send(EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, templateParams);
-                statusEl.className = 'text-sm text-emerald-600';
-                statusEl.textContent = 'Краткое резюме отправлено на ' + toEmail;
-                setTimeout(close, 1800);
-            } catch (err) {
-                console.error(err);
-                statusEl.className = 'text-sm text-red-600';
-                statusEl.textContent = 'Ошибка EmailJS. В шаблоне должны быть поля: to_email, message или report_summary_html.';
-            } finally {
-                sendBtn.disabled = false;
-            }
         });
     }
 
